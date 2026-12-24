@@ -1,0 +1,74 @@
+# Contoh server block Nginx + PHP-FPM yang sudah dikeraskan untuk Tinta.
+# Sesuaikan server_name, root, versi PHP, dan sertifikat TLS (mis. certbot).
+
+# Di blok http { } — batas laju untuk rute autentikasi (lapis tambahan di depan aplikasi):
+#   limit_req_zone $binary_remote_addr zone=tinta_auth:10m rate=20r/m;
+
+server {
+    listen 80;
+    server_name domain-anda.example;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name domain-anda.example;
+
+    # ssl_certificate     /etc/letsencrypt/live/domain-anda.example/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/domain-anda.example/privkey.pem;
+
+    root /var/www/tinta/public;
+    index index.php;
+    charset utf-8;
+    server_tokens off;
+
+    # 10 berkas x 5 MB per unggahan + overhead.
+    client_max_body_size 60m;
+
+    # Tinta sudah mengirim CSP, X-Frame-Options, dll. dari aplikasi. HSTS dikirim aplikasi
+    # saat permintaan HTTPS terdeteksi (butuh TRUSTED_PROXIES bila di belakang proksi).
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # Berkas tersembunyi tidak pernah dilayani (kecuali .well-known untuk sertifikat).
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    # Aset hasil build Vite: nama berkas ber-hash, aman di-cache lama.
+    location ^~ /build/ {
+        access_log off;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Unggahan pengguna: HANYA berkas statis, tidak pernah dieksekusi sebagai skrip.
+    location ^~ /storage/ {
+        access_log off;
+        expires 30d;
+        add_header Cache-Control "public";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
+
+        location ~* \.(php\d?|phtml|phar|pl|py|cgi|sh)$ {
+            return 403;
+        }
+        try_files $uri =404;
+    }
+
+    # Satu-satunya skrip PHP yang boleh dieksekusi adalah index.php.
+    location = /index.php {
+        # limit_req zone=tinta_auth burst=20 nodelay;   # aktifkan bila zona di atas didefinisikan
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~ \.php$ {
+        return 404;
+    }
+}

@@ -1,0 +1,15 @@
+# Folder unggahan pengguna: tidak boleh pernah mengeksekusi skrip.
+# (Pertahanan berlapis. Unggahan sudah di-encode ulang menjadi gambar dan diberi nama acak oleh aplikasi.)
+Options -ExecCGI -Indexes
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'none'; sandbox"
+</IfModule>
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pl|py|cgi|sh|html?|svg|js)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
