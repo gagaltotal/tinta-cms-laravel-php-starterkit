@@ -1,6 +1,6 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
-    "name": "tinta",
+    "name": "tinta-cms",
     "private": true,
     "type": "module",
     "engines": {
