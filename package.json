@@ -12,7 +12,7 @@
         "types": "tsc --noEmit"
     },
     "dependencies": {
-        "@fontsource-variable/literata": "^5.3.1",
+        "@fontsource-variable/literata": "^6.0.2",
         "@fontsource-variable/schibsted-grotesk": "^6.0.1",
         "@headlessui/react": "^2.2.10",
         "@inertiajs/react": "^3.12.0",
