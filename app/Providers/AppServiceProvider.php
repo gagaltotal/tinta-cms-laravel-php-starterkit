@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
+use Laravel\Fortify\Fortify;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -66,19 +67,22 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuditListeners();
 
         ResetPassword::toMailUsing(function (object $notifiable, string $token) {
+            $email = $notifiable->getEmailForPasswordReset();
             $url = url(route('password.reset', [
                 'token' => $token,
-                'email' => $notifiable->getEmailForPasswordReset(),
+                'email' => $email,
             ], false));
 
             return (new MailMessage)
-                ->subject('Atur ulang kata sandi')
-                ->greeting('Halo!')
-                ->line('Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda.')
-                ->action('Atur ulang kata sandi', $url)
-                ->line('Tautan ini berlaku '.config('auth.passwords.users.expire').' menit.')
-                ->line('Jika Anda tidak merasa memintanya, abaikan email ini. Kata sandi Anda tidak akan berubah.')
-                ->salutation('Salam, '.config('app.name'));
+                ->subject(config('app.name').' — Atur ulang kata sandi')
+                ->view(['html' => 'mail.reset-password', 'text' => 'mail.reset-password-text'], [
+                    'url' => $url,
+                    'name' => $notifiable->name ?? null,
+                    'email' => $email,
+                    'expire' => (int) config('auth.passwords.users.expire', 10),
+                    'appName' => config('app.name'),
+                ])
+                ->tag('password-reset');
         });
     }
 
@@ -97,6 +101,19 @@ class AppServiceProvider extends ServiceProvider
 
         // Semua rute autentikasi: membatasi password spraying dari satu IP ke banyak email.
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(40)->by($request->ip()));
+
+        // Permintaan tautan atur ulang kata sandi: maksimal 1 kali per menit per email+IP.
+        RateLimiter::for('forgot-password', function (Request $request) {
+            $email = Str::lower(trim((string) $request->input(Fortify::email())));
+
+            return Limit::perMinute(1)
+                ->by($email.'|'.$request->ip())
+                ->response(fn (Request $request, array $headers) => back()
+                    ->withInput($request->only(Fortify::email()))
+                    ->with('status', __('passwords.throttled'))
+                    ->with('statusVariant', 'danger')
+                    ->withHeaders($headers));
+        });
 
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id', $request->ip())));
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(180)->by($byIp($request)));

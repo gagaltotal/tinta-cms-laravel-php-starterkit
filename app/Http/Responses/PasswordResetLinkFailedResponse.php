@@ -2,11 +2,13 @@
 
 namespace App\Http\Responses;
 
+use Illuminate\Support\Facades\Password;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 
 /**
- * Jawaban yang sama untuk email terdaftar maupun tidak, sehingga penyerang
- * tidak bisa memetakan email mana yang punya akun (anti user enumeration).
+ * Menampilkan pesan yang jelas di halaman lupa kata sandi:
+ * - email tidak terdaftar -> peringatan merah "Email tidak terdaftar."
+ * - permintaan terlalu cepat -> peringatan merah "Mohon tunggu sebentar..."
  */
 class PasswordResetLinkFailedResponse implements FailedPasswordResetLinkRequestResponse
 {
@@ -14,6 +16,19 @@ class PasswordResetLinkFailedResponse implements FailedPasswordResetLinkRequestR
 
     public function toResponse($request)
     {
-        return back()->with('status', __('passwords.sent'));
+        $message = match ($this->status) {
+            Password::INVALID_USER => __('passwords.user'),
+            Password::RESET_THROTTLED => __('passwords.throttled'),
+            default => __('passwords.sent'),
+        };
+
+        $variant = $this->status === Password::INVALID_USER || $this->status === Password::RESET_THROTTLED
+            ? 'danger'
+            : 'success';
+
+        return back()
+            ->withInput($request->only('email'))
+            ->with('status', $message)
+            ->with('statusVariant', $variant);
     }
 }

@@ -105,18 +105,34 @@ class AuthTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_reset_link_response_does_not_reveal_whether_an_email_exists(): void
+    public function test_reset_link_response_shows_danger_message_for_unknown_email(): void
     {
         Notification::fake();
         $user = $this->admin();
 
         $known = $this->from('/forgot-password')->post('/forgot-password', ['email' => $user->email]);
-        $unknown = $this->from('/forgot-password')->post('/forgot-password', ['email' => 'hantu@example.com']);
-
         $known->assertSessionHas('status', __('passwords.sent'));
-        $unknown->assertSessionHas('status', __('passwords.sent'));
-        $unknown->assertSessionHasNoErrors();
+
+        $unknown = $this->from('/forgot-password')->post('/forgot-password', ['email' => 'hantu@example.com']);
+        $unknown->assertSessionHas('status', __('passwords.user'));
+        $unknown->assertSessionHas('statusVariant', 'danger');
+
         Notification::assertSentTo($user, ResetPassword::class);
+        Notification::assertCount(1);
+    }
+
+    public function test_forgot_password_is_throttled_to_one_request_per_minute(): void
+    {
+        Notification::fake();
+        $user = $this->admin();
+
+        $this->from('/forgot-password')->post('/forgot-password', ['email' => $user->email])
+            ->assertSessionHas('status', __('passwords.sent'));
+
+        $second = $this->from('/forgot-password')->post('/forgot-password', ['email' => $user->email]);
+
+        $second->assertSessionHas('status', __('passwords.throttled'));
+        $second->assertSessionHas('statusVariant', 'danger');
         Notification::assertCount(1);
     }
 

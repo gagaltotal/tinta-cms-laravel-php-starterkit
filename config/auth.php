@@ -96,7 +96,9 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
-            'expire' => 60,
+            // Tautan reset berlaku 10 menit (dalam menit).
+            'expire' => 10,
+            // Satu permintaan per 60 detik untuk setiap email (dalam detik).
             'throttle' => 60,
         ],
     ],

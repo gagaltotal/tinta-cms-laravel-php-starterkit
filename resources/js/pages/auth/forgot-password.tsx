@@ -2,15 +2,21 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { AuthHeading, Notice } from '@/components/auth-heading';
 import { Button, Field, Input } from '@/components/ui';
 
-export default function ForgotPassword({ status }: { status?: string | null }) {
+interface Props {
+    status?: string | null;
+    statusVariant?: 'success' | 'danger' | null;
+}
+
+export default function ForgotPassword({ status, statusVariant }: Props) {
     const form = useForm({ email: '' });
+    const variant = statusVariant === 'danger' ? 'danger' : 'success';
 
     return (
         <>
             <Head title="Lupa kata sandi" />
             <AuthHeading title="Lupa kata sandi" description="Masukkan email akun Anda. Jika terdaftar, kami kirimkan tautan untuk membuat kata sandi baru." />
 
-            {status && <Notice>{status}</Notice>}
+            {status && <Notice variant={variant}>{status}</Notice>}
 
             <form
                 onSubmit={(event) => {

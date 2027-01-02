@@ -1,4 +1,4 @@
-# Keamanan Tinta
+# Keamanan Tinta CMS - Gagaltotal666
 
 Dokumen ini menjelaskan perlindungan yang sudah ada di kode, apa yang menjadi tanggung jawab server Anda,
 dan cara melaporkan kerentanan. **Tidak ada aplikasi yang 100% tidak bisa diretas.** Tujuan Tinta adalah membuat
@@ -17,7 +17,8 @@ serangan umum gagal secara bawaan dan membuat yang lain sulit serta terlacak.
 | **CSRF** | Middleware `PreventRequestForgery` Laravel 13: permintaan pengubah data hanya diterima bila token CSRF valid atau peramban menandainya `Sec-Fetch-Site: same-origin`. Cookie sesi `SameSite=Lax`. | `bootstrap/app.php` |
 | **Pembajakan sesi** | Sesi terenkripsi di basis data; ID sesi diganti saat login; cookie `HttpOnly`, otomatis `Secure` bila `APP_URL` HTTPS; sesi lain berakhir saat kata sandi diganti (`AuthenticateSession`); halaman admin `no-store`. | `config/session.php`, `AppServiceProvider` |
 | **Brute force / *credential stuffing*** | Maks. 5 percobaan gagal per menit per email+IP, 40 permintaan/menit per IP pada rute autentikasi, kata sandi minimal 12 karakter berkompleksitas (+ cek kebocoran di produksi), **2FA TOTP** dengan kode pemulihan, konfirmasi kata sandi untuk area sensitif. | `config/fortify.php`, `AppServiceProvider` |
-| ***User enumeration*** | Pesan login generik, hash palsu agar waktu respons sama, jawaban atur ulang kata sandi identik untuk email terdaftar maupun tidak. | `FortifyServiceProvider`, `PasswordResetLinkFailedResponse` |
+| ***User enumeration*** | Pesan login generik dan hash palsu agar waktu respons sama. Pada alur lupa kata sandi, email yang belum terdaftar sengaja dijawab dengan pesan jelas "Email tidak terdaftar." demi kejelasan pengguna — dilindungi pembatasan laju agar tidak bisa dipakai memindai daftar email secara massal. | `FortifyServiceProvider`, `PasswordResetLinkFailedResponse` |
+| **Penyalahgunaan reset kata sandi** | Tautan reset berlaku 10 menit (`config/auth.php`) dan hangus setelah dipakai. Permintaan tautan baru dibatasi 1 kali per menit per email+IP (limiter `forgot-password`); permintaan berulang dijawab pesan peringatan dengan header `Retry-After` dan tidak mengirim email tambahan. | `config/auth.php`, `AppServiceProvider`, `routes/web.php` |
 | **Manipulasi parameter / IDOR / *mass assignment*** | `$fillable` minimal; kolom sensitif (status terbit, penulis, `is_active`, peran) hanya diubah lewat kode yang sudah lolos otorisasi. Policy pada setiap aksi. Penulis tidak bisa menerbitkan atau menjadikan unggulan walau memalsukan formulir. | `Post`, `PostPolicy`, `PostController::persist` |
 | **Eskalasi hak** | Hanya bisa memberi peran/izin yang dimiliki sendiri; akun super admin hanya disentuh super admin; tidak bisa mengubah peran atau status akun sendiri; tidak bisa menghapus diri sendiri; selalu tersisa satu super admin aktif; peran super admin tidak bisa diedit. | `UserPolicy`, `UserController`, `RoleController` |
 | ***Clickjacking*** | `X-Frame-Options: DENY` dan CSP `frame-ancestors 'none'`. | `SecurityHeaders` |
@@ -36,6 +37,9 @@ domain, tambahkan di `config/cms.php`: `'csp' => ['extra' => ['img-src' => ['htt
 ## Tanggung jawab server Anda
 
 - **HTTPS** di mana-mana. Setel `APP_URL=https://…`, `FORCE_HTTPS=true`, `SESSION_SECURE_COOKIE=true`.
+- **Email keluar** lewat `MAIL_MAILER=smtp` dengan kredensial yang benar, `MAIL_EHLO_DOMAIN` sesuai domain
+  pengirim, dan record DNS **SPF**, **DKIM**, serta **DMARC** terpasang. Tanpa itu, tautan reset kata sandi bisa
+  masuk spam atau tidak terkirim. `APP_URL` harus domain HTTPS asli agar tautan reset bisa dibuka.
 - `APP_ENV=production` dan `APP_DEBUG=false`. Jangan pernah mengunggah `.env` atau menyalakan `public/hot`.
 - *Document root* = folder `public/`. Hanya `index.php` yang boleh dieksekusi ([contoh Nginx](docs/nginx.conf.example)).
 - Pengguna basis data khusus aplikasi dengan hak seperlunya (bukan `root`), kata sandi acak panjang.
@@ -50,6 +54,7 @@ domain, tambahkan di `config/cms.php`: `'csp' => ['extra' => ['img-src' => ['htt
 ## Daftar periksa sebelum rilis
 
 - [ ] `APP_DEBUG=false`, `APP_ENV=production`, `APP_URL` HTTPS benar
+- [ ] `MAIL_MAILER=smtp`, `MAIL_EHLO_DOMAIN` terisi, dan SPF/DKIM/DMARC domain pengirim sudah aktif (uji kirim email reset)
 - [ ] `ADMIN_PASSWORD` bukan nilai contoh; kata sandi awal sudah diganti; 2FA aktif untuk semua admin
 - [ ] `TINTA_SEED_DEMO=false`; tidak ada akun contoh (`editor@example.com`, `penulis@example.com`)
 - [ ] `php artisan optimize` dijalankan; `storage/` dan `bootstrap/cache/` bisa ditulis oleh pengguna PHP saja

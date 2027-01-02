@@ -32,6 +32,23 @@ Route::get('/cari', Site\SearchController::class)->middleware('throttle:search')
 
 /*
 |--------------------------------------------------------------------------
+| Lupa kata sandi
+|--------------------------------------------------------------------------
+| Menimpa rute POST /forgot-password milik Fortify agar dibatasi 1 permintaan
+| per menit per email+IP. Rute GET tetap ditangani Fortify.
+*/
+Route::post('forgot-password', [\Laravel\Fortify\Http\Controllers\PasswordResetLinkController::class, 'store'])
+    ->middleware([
+        'web',
+        'no-store',
+        'throttle:auth',
+        'guest:'.config('fortify.guard'),
+        'throttle:forgot-password',
+    ])
+    ->name('password.email');
+
+/*
+|--------------------------------------------------------------------------
 | Area admin
 |--------------------------------------------------------------------------
 | Login, logout, reset kata sandi, dan 2FA disediakan Laravel Fortify.

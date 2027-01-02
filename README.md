@@ -23,6 +23,7 @@ editor Markdown, pustaka media, log aktivitas, keamanan berlapis, dan REST API b
 - Halaman statis, kategori (berwarna), tag, pustaka media (unggah, alt text, versi kecil otomatis).
 - Pengguna, peran, dan izin; pengaturan situs; log aktivitas; statistik pembaca 30 hari.
 - Akun: ganti kata sandi, autentikasi dua langkah (TOTP + kode pemulihan), akhiri sesi di perangkat lain.
+- Lupa kata sandi: tautan reset dikirim lewat email (template HTML + teks polos), berlaku 10 menit, permintaan dibatasi 1 kali per menit per email+IP, email tak terdaftar dijawab dengan peringatan jelas.
 
 **REST API** (`/api/posts`)
 - Daftar tulisan terbit dengan paginasi `{ data, meta }`, pencarian (`q`), dan filter kategori.
@@ -78,6 +79,20 @@ Halaman <http://localhost:8000/login> menampilkan kotak **Akun contoh** (hanya d
 Akun admin dibuat dari `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` di `.env`. Konten dan akun contoh
 (`TINTA_SEED_DEMO=true`) **tidak pernah dibuat di produksi**. Coba masuk sebagai Penulis: ia hanya melihat
 tulisannya sendiri dan tidak bisa menerbitkan, walau permintaannya dimanipulasi.
+
+### 4. Email (lupa kata sandi)
+
+Aplikasi mengirim email lewat `MAIL_MAILER` di `.env`:
+
+- **Lokal tanpa server SMTP**: biarkan `MAIL_MAILER=log`; tautan reset ditulis ke `storage/logs/laravel.log`.
+- **SMTP sungguhan**: isi `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT` (587 untuk STARTTLS), `MAIL_USERNAME`,
+  `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, dan `MAIL_EHLO_DOMAIN` (domain situs Anda). Untuk port 465 gunakan
+  `MAIL_SCHEME=smtps`; `MAIL_ENCRYPTION` tidak dipakai lagi di Laravel 13.
+- Tautan reset memakai `APP_URL`, jadi di produksi pastikan `APP_URL` berisi domain HTTPS asli agar tautan bisa
+  dibuka dan tidak dianggap spam.
+
+Tautan reset berlaku **10 menit**, permintaan baru dibatasi **1 kali per menit** per email+IP, dan email yang
+belum terdaftar dijawab dengan pesan "Email tidak terdaftar.". Template email ada di `resources/views/mail/`.
 
 ## Peran dan izin
 
@@ -168,11 +183,12 @@ routes/api.php                    endpoint REST API baca-saja
 database/{migrations,seeders}
 lang/id                           pesan validasi dan autentikasi berbahasa Indonesia
 resources/css/app.css             sistem desain (token warna, komponen, tipografi artikel)
+resources/views/mail/             template email reset kata sandi (HTML + teks polos)
 resources/js/
   pages/                          satu berkas per halaman Inertia (nama = path)
   layouts/                        site-layout, admin-layout, auth-layout
   components/                     UI dasar, editor Markdown, pemilih media, grafik, dll.
-tests/Feature                     88 tes: autentikasi, RBAC, anti-tampering, unggahan, XSS, header, API
+tests/Feature                     89 tes: autentikasi, RBAC, anti-tampering, unggahan, XSS, header, API
 ```
 
 ## Desain
@@ -193,8 +209,8 @@ Markdown di-render server dengan HTML mentah dibuang dan tautan berbahaya ditola
 `unsafe-inline` dan `unsafe-eval` di produksi. RCE/LFI: unggahan hanya gambar, di-*decode* lalu di-*encode* ulang dengan
 nama acak; tidak ada jalur berkas dari input; `.htaccess` dan contoh Nginx mematikan eksekusi skrip di folder unggahan.
 *Tampering*: `$fillable` minimal, Policy di setiap aksi, status terbit butuh izin, tidak bisa menaikkan hak sendiri.
-Akun: pembatasan percobaan masuk, kata sandi 12+ karakter, 2FA, sesi terenkripsi, anti *user enumeration*,
-log audit. Header: CSP, HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP.
+Akun: pembatasan percobaan masuk, kata sandi 12+ karakter, 2FA, sesi terenkripsi, reset kata sandi 10 menit,
+permintaan reset 1 kali per menit, anti *user enumeration* pada login, log audit. Header: CSP, HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP.
 API: baca-saja, selalu JSON, validasi parameter ketat, CORS berbasis daftar origin tertutup, batas laju berlapis per IP,
 tanpa sesi atau cookie, dan hanya tulisan terbit yang diekspos.
 
@@ -212,6 +228,8 @@ npm run build        # build produksi
 Tes memverifikasi, antara lain: pengunjung tidak bisa membuka draf; Penulis tidak bisa menerbitkan atau mengubah tulisan
 orang lain (IDOR); tidak bisa memberi peran super admin; unggahan PHP/SVG/polyglot ditolak dan muatan tersembunyi
 dibuang; payload XSS dan SQL tidak berefek; pembatasan percobaan masuk; header keamanan ada di setiap respons.
+Untuk lupa kata sandi: email tak terdaftar mendapat peringatan "Email tidak terdaftar.", permintaan kedua dalam
+semenit ditolak, dan token reset berlaku 10 menit.
 Untuk API: paginasi dan bentuk `{ data, meta }`, hanya tulisan terbit yang tampil, parameter tak dikenal/di luar daftar
 ditolak `422` JSON, CORS menolak origin asing, `404`/`405` JSON, dan `429` JSON dengan `Retry-After`.
 
@@ -220,9 +238,10 @@ Menjalankan tes terhadap MySQL: `DB_CONNECTION=mysql DB_DATABASE=tinta_test comp
 
 ## Produksi
 
-1. Salin `.env.production.example` menjadi `.env`; isi `APP_URL` (https), kredensial basis data, email, dan
-   `ADMIN_*`. Jangan biarkan `ADMIN_PASSWORD` kosong atau berisi contoh. Jika kosong, seeder membuat kata sandi acak
-   dan menampilkannya sekali.
+1. Salin `.env.production.example` menjadi `.env`; isi `APP_URL` (https), kredensial basis data, email
+   (`MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`,
+   `MAIL_EHLO_DOMAIN`), dan `ADMIN_*`. Jangan biarkan `ADMIN_PASSWORD` kosong atau berisi contoh. Jika kosong,
+   seeder membuat kata sandi acak dan menampilkannya sekali.
 2. `composer install --no-dev --optimize-autoloader`, lalu `npm ci && npm run build`.
 3. `php artisan migrate --seed --force`, `php artisan storage:link`, `php artisan optimize`.
 4. Arahkan *document root* ke folder `public/`. Contoh konfigurasi: [docs/nginx.conf.example](docs/nginx.conf.example).
@@ -230,6 +249,8 @@ Menjalankan tes terhadap MySQL: `DB_CONNECTION=mysql DB_DATABASE=tinta_test comp
 6. Pakai API dari domain lain? Isi `API_ALLOWED_ORIGINS` (dipisah koma); kosongkan bila hanya origin sendiri. Atur juga
    `API_RATE_LIMIT_PER_MINUTE` dan `API_RATE_LIMIT_PER_DAY` sesuai beban.
 7. Aktifkan 2FA untuk setiap akun admin, lalu ganti kata sandi awal.
+8. Agar email reset kata sandi masuk kotak masuk (bukan spam), pasang record DNS **SPF**, **DKIM**, dan **DMARC**
+   untuk domain pengirim, dan pastikan domain di `MAIL_FROM_ADDRESS` sama dengan `MAIL_EHLO_DOMAIN`.
 
 Di luar `local`/`testing`, aplikasi hanya menerima `Host` yang sama dengan `APP_URL`. Jika `APP_URL` salah,
 situs menjawab 400 — itu disengaja.
@@ -244,13 +265,15 @@ situs menjawab 400 — itu disengaja.
 | "Vite manifest not found" | Jalankan `npm run build`, atau `composer dev` agar Vite berjalan. |
 | `ext-gd` hilang | Aktifkan `extension=gd` di `php.ini`. |
 | Halaman 400 di produksi | `APP_URL` tidak sama dengan domain yang dibuka. |
-| Lupa kata sandi di lokal | Tautan reset ditulis ke `storage/logs/laravel.log` (`MAIL_MAILER=log`). |
+| Lupa kata sandi | Pastikan `MAIL_MAILER=smtp` (bukan `log`), `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD` benar, dan `MAIL_EHLO_DOMAIN` berisi domain situs. Tautan reset berlaku 10 menit; permintaan dibatasi 1 kali per menit. Cek `storage/logs/laravel.log` bila gagal kirim. |
+| Email masuk spam / tidak sampai | Isi `APP_URL` dengan domain HTTPS asli, lengkapi SPF, DKIM, dan DMARC di DNS domain pengirim, dan pastikan `MAIL_FROM_ADDRESS` memakai domain yang sama dengan `MAIL_EHLO_DOMAIN`. |
+| Pesan "Email tidak terdaftar." | Alamat belum punya akun; periksa ejaan atau minta admin membuat akun. |
 | Kehilangan ponsel 2FA | Pakai kode pemulihan, atau minta admin: *Pengguna → Ubah → Reset 2FA*. |
 
 ## Catatan verifikasi
 
 Dibangun dan diuji pada Laravel 13.46, Inertia 3.8 (server) / 3.11 (klien), Fortify 1.45, PHP 8.3, MySQL 8.0, dan Vite 8.
-Dalam pengembangan: 88 tes PHPUnit lulus di SQLite; `tsc` bersih; build produksi berhasil; alur peramban
+Dalam pengembangan: 89 tes PHPUnit lulus di SQLite; `tsc` bersih; build produksi berhasil; alur peramban
 (login, 2FA dengan kode TOTP nyata, editor, unggah media, pencarian, tema) dan audit aksesibilitas axe-core
 (WCAG 2.1 AA) tanpa pelanggaran pada 25 kombinasi halaman/tema. Yang **belum** diuji: Windows, PHP 8.4/8.5, dan
 instalasi dari Packagist langsung. Lingkungan pengembangan tidak bisa menjangkau Packagist, jadi dependensi dirakit
